@@ -2,7 +2,7 @@
 
 A two-wheel self-balancing robot project focused on embedded C++, sensor communication, feedback control, and experimental validation.
 
-**Current status:** Custom firmware runs on the ESP32, and I²C communication with the MPU6050 has been verified by reading its identification register. Motion measurements and balancing control are not yet implemented.
+**Current status:** The ESP32 communicates with the MPU6050 over I²C and reads acceleration and angular velocity. Stationary measurements and a Z-axis flip test have been performed. Sensor calibration, tilt estimation, and balancing control are still in progress or planned.
 
 ## Project Goals
 
@@ -16,8 +16,8 @@ A two-wheel self-balancing robot project focused on embedded C++, sensor communi
 
 | Component | Part / Specification | Status |
 | --- | --- | --- |
-| Microcontroller | ESP32 development board with USB-C and CH340 USB-to-serial interface | Firmware upload and serial output verified |
-| Motion sensor | MPU6050 | Identification register read successfully over I²C |
+| Microcontroller | ESP32 development board with USB-C and CH340 USB-to-serial interface | Firmware upload and serial communication verified |
+| Motion sensor | MPU6050 | Identification and motion-data reads working; calibration pending |
 | Motor driver | TB6612FNG | Not yet tested |
 | Motors | Two 25GA370 geared DC motors, specified as 6 V / 280 RPM | Wiring and encoder availability to be confirmed |
 | Battery holder | Two-cell 18650 holder | Power connections not yet verified |
@@ -36,7 +36,7 @@ A two-wheel self-balancing robot project focused on embedded C++, sensor communi
 
 ## MPU6050 Wiring
 
-Disconnect USB and batteries before changing wiring.
+Disconnect power before changing wiring.
 
 | MPU6050 Pin | ESP32 Pin | Function |
 | --- | --- | --- |
@@ -46,21 +46,43 @@ Disconnect USB and batteries before changing wiring.
 | SCL | GPIO22 | I²C clock |
 | AD0 | GND | Selects I²C address `0x68` |
 
-XDA, XCL, and INT are left disconnected for the current test. The ESP32 is powered through USB, with the motor circuitry and batteries disconnected.
+XDA, XCL, and INT are disconnected for the current test. The ESP32 is powered through USB, with the motor circuitry and batteries disconnected.
+
+## Current Firmware
+
+The firmware:
+
+1. Initializes I²C communication.
+2. Resets and wakes the MPU6050.
+3. Configures the accelerometer for ±2 g.
+4. Configures the gyroscope for ±250°/s.
+5. Enables the sensor's internal low-pass filtering.
+6. Sets the internal sample rate to 100 Hz.
+7. Reads acceleration and gyroscope data in a single 14-byte burst, skipping the temperature value.
+8. Converts signed measurements into g and degrees per second.
+9. Prints comma-separated values approximately five times per second.
+
+The conversion factors are:
+
+- Accelerometer: 16,384 counts per g.
+- Gyroscope: 131 counts per degree per second.
+
+The internal sample rate and serial reporting rate are different. This program reads the latest measurements for inspection; it does not log every internal sample or implement a balancing control loop.
+
+No calibration corrections are currently applied.
 
 ## Build and Run
 
-The current firmware repeatedly reads the MPU6050 identification register and reports the result over serial. It does not yet acquire motion measurements or control motors.
-
 1. Open the PlatformIO project folder in VS Code.
 2. With power disconnected, wire the MPU6050 as shown above.
-3. Connect the ESP32 to the computer using a USB data cable.
+3. Connect the ESP32 using a USB data cable.
 4. Find its serial port in **Device Manager → Ports (COM & LPT)**.
 5. Set `upload_port` and `monitor_port` in `platformio.ini` to the assigned port.
-6. Select **PlatformIO → Project Tasks → esp32dev → General → Upload**.
-7. After uploading succeeds, open **Monitor** at 115200 baud.
+6. Close any running serial monitor.
+7. Select **PlatformIO → Project Tasks → esp32dev → General → Upload**.
+8. After uploading succeeds, open **Monitor** at 115200 baud.
 
-Close an existing serial monitor before uploading. Uploading replaces the application stored on the ESP32.
+Uploading replaces the application stored on the ESP32.
 
 ### PlatformIO Configuration
 
@@ -75,75 +97,113 @@ monitor_port = COM4
 monitor_speed = 115200
 ```
 
-`COM4` is the port assigned on the development computer. Change it if your computer assigns a different port.
+`COM4` is the port assigned on the development computer. Other computers may assign a different port.
 
-### Expected Output
+### Serial Output
 
 ```text
-MPU6050 identification test
-WHO_AM_I = 0x68
-PASS: ID matches MPU6050.
-WHO_AM_I = 0x68
-PASS: ID matches MPU6050.
+ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps
 ```
 
-The test reads register `0x75`, named `WHO_AM_I`, and checks for the expected value `0x68`. The result is printed approximately every two seconds.
-
-The I²C device address and the identification value both happen to be `0x68`; they serve different purposes.
-
-## Verified Results
-
-| Test | Result | What It Verifies |
+| Columns | Meaning | Units |
 | --- | --- | --- |
-| ESP32 serial uptime test | Passed | Custom firmware executes and sends serial output at 115200 baud |
-| MPU6050 identification test | Passed | The ESP32 reads `0x68` from the sensor's `WHO_AM_I` register over I²C |
+| `ax_g`, `ay_g`, `az_g` | Acceleration along X, Y, and Z | g |
+| `gx_dps`, `gy_dps`, `gz_dps` | Angular velocity around X, Y, and Z | Degrees per second |
 
-These tests establish basic firmware execution and sensor communication. They do not yet validate acceleration measurements, gyroscope measurements, calibration, or balancing performance.
+## Tests and Observations
+
+### ESP32 Execution and Serial Communication
+
+**Result:** Passed.
+
+Custom uptime firmware was uploaded successfully and produced serial messages approximately once per second at 115200 baud.
+
+### MPU6050 Identification
+
+**Result:** Passed.
+
+The ESP32 read `0x68` from the `WHO_AM_I` register at `0x75`, matching the expected MPU6050 identification value.
+
+The identification-test firmware is preserved in Git history. The current firmware reads motion measurements.
+
+### Stationary Motion Measurements
+
+**Result:** Data acquisition working; calibration pending.
+
+After the sensor was supported and left untouched, readings became substantially more stable. Both acceleration offsets and nonzero stationary gyroscope readings were observed.
+
+One stationary capture showed approximately:
+
+| Measurement | Observed Value |
+| --- | --- |
+| X acceleration | −0.032 g |
+| Y acceleration | −0.060 g |
+| Z acceleration | +1.190 g |
+| X angular velocity | −1.66°/s |
+| Y angular velocity | −1.02°/s |
+| Z angular velocity | −0.64°/s |
+
+These are approximate observations from serial output, not calibration constants.
+
+### Z-Axis Flip Test
+
+**Result:** Expected sign reversal observed; acceleration offset requires calibration.
+
+| Orientation | Approximate Z Acceleration |
+| --- | --- |
+| Z axis pointing upward | +1.190 g |
+| Z axis pointing downward | −0.842 g |
+
+Assuming the Z axis was close to vertical in both positions, the pair suggests:
+
+- Z-axis offset: approximately +0.174 g.
+- Z-axis scale factor: approximately 1.016.
+
+These estimates are preliminary. They were derived from short serial captures rather than controlled averages and have not been applied to the firmware.
+
+Gyroscope readings also differed between captures, so a longer stationary measurement is needed before selecting bias corrections.
 
 ## Progress
 
-- [x] Identify the ESP32 development board.
-- [x] Establish USB serial communication on Windows.
-- [x] Configure the PlatformIO project.
-- [x] Upload and run custom serial-test firmware.
-- [x] Connect the MPU6050 and verify its identification register.
-- [ ] Read and validate accelerometer and gyroscope measurements.
-- [ ] Verify sensor axes and sign conventions.
-- [ ] Calibrate gyroscope bias.
+- [x] Configure the ESP32 PlatformIO project.
+- [x] Upload custom firmware and verify USB serial output.
+- [x] Connect the MPU6050 over I²C.
+- [x] Verify the sensor identification register.
+- [x] Read acceleration and angular velocity in physical units.
+- [x] Observe stationary measurements and Z-axis sign reversal.
+- [ ] Collect averaged calibration measurements in six orientations.
+- [ ] Estimate and validate accelerometer offsets and scales.
+- [ ] Estimate and validate stationary gyroscope bias.
+- [ ] Verify all sensor axes and sign conventions.
 - [ ] Implement tilt estimation with a complementary filter.
 - [ ] Verify motor wiring and implement motor control.
 - [ ] Implement a fixed-rate balancing controller.
 - [ ] Add motor shutdown when the robot falls.
-- [ ] Measure performance and document tuning results.
+- [ ] Measure balancing performance.
 
 ## Repository Files
 
 | File | Purpose |
 | --- | --- |
-| `src/main.cpp` | Current MPU6050 identification-test firmware |
+| `src/main.cpp` | Current MPU6050 motion-reading firmware |
 | `platformio.ini` | Board, framework, upload, and serial configuration |
 | `.gitignore` | Excludes generated files such as `.pio/` |
-| `README.md` | Project overview, wiring, setup, and progress |
+| `README.md` | Project overview, wiring, setup, and test results |
 
 ## Next Milestone
 
-Read raw accelerometer and gyroscope measurements and convert them into physical units.
+Implement a calibration-data collection mode that reports the mean and variation of stationary measurements.
 
-Initial checks will include:
+Collect accelerometer data with each axis pointing upward and downward, then estimate offsets and scale factors. Measure stationary gyroscope bias separately.
 
-- Approximately 1 g of total acceleration while stationary.
-- Angular velocity near zero while stationary, allowing for sensor bias.
-- Consistent changes in the measured axes when the sensor is tilted or rotated.
+Validate corrections using fresh measurements before using the sensor for tilt estimation.
 
-## Planned Performance Testing
+## Planned Robot Performance Tests
 
-Once the relevant subsystems are implemented, testing will include:
-
-- Sensor bias and stationary noise measurements.
 - Comparison of raw and filtered tilt estimates.
 - Motor response and deadband measurements.
 - Balance duration and tilt error.
 - Control-loop timing and consistency.
 - Recovery from repeatable disturbances.
 
-Measured results, test conditions, and limitations will be added as the project develops.
+Results will be added with test conditions and limitations as each subsystem is completed.
