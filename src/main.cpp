@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <math.h>
 
 constexpr uint8_t MPU_ADDRESS = 0x68;
 constexpr int SDA_PIN = 21;
@@ -77,31 +78,74 @@ void setup() {
     }
     delay(100);
 
-    Serial.println("ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps");
+    Serial.println("Calibration capture ready. Type c to begin.");
 }
 
 void loop() {
-    uint8_t data[14];
-
-    // Read acceleration, temperature, and gyro registers together.
-    if (!readRegisters(0x3B, data, sizeof(data))) {
-        Serial.println("ERROR: Sensor read failed.");
-        delay(1000);
+    // Type c in the serial monitor to start a measurement.
+    if (!Serial.available()) {
+        delay(10);
         return;
     }
 
-    float ax = signedValue(&data[0]) / 16384.0f;
-    float ay = signedValue(&data[2]) / 16384.0f;
-    float az = signedValue(&data[4]) / 16384.0f;
+    char command = Serial.read();
+    if (command != 'c' && command != 'C') {
+        return;
+    }
 
-    // Bytes 6 and 7 contain temperature; skip them for this test.
-    float gx = signedValue(&data[8])  / 131.0f;
-    float gy = signedValue(&data[10]) / 131.0f;
-    float gz = signedValue(&data[12]) / 131.0f;
+    Serial.println("Starting in 3 seconds. Leave the sensor still.");
+    delay(3000);
 
-    Serial.printf("%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n",
-                  ax, ay, az, gx, gy, gz);
+    constexpr int SAMPLE_COUNT = 250;
 
-    // Slow display rate for inspection, not the final control loop.
-    delay(200);
+    // Order: ax, ay, az, gx, gy, gz
+    double mean[6] = {};
+    double m2[6] = {};
+
+    Serial.println("Collecting... Do not touch the sensor.");
+
+    for (int n = 1; n <= SAMPLE_COUNT; n++) {
+        uint8_t data[14];
+
+        if (!readRegisters(0x3B, data, sizeof(data))) {
+            Serial.println("ERROR: Read failed. Capture discarded; type c to retry.");
+            return;
+        }
+
+        double values[6] = {
+            signedValue(&data[0])  / 16384.0,
+            signedValue(&data[2])  / 16384.0,
+            signedValue(&data[4])  / 16384.0,
+            signedValue(&data[8])  / 131.0,
+            signedValue(&data[10]) / 131.0,
+            signedValue(&data[12]) / 131.0
+        };
+
+        // Update the running mean and variance.
+        for (int axis = 0; axis < 6; axis++) {
+            double difference = values[axis] - mean[axis];
+            mean[axis] += difference / n;
+            double updatedDifference = values[axis] - mean[axis];
+            m2[axis] += difference * updatedDifference;
+        }
+
+        delay(20);
+    }
+
+    const char* names[6] = {
+        "ax_g", "ay_g", "az_g",
+        "gx_dps", "gy_dps", "gz_dps"
+    };
+
+    Serial.println("Capture complete: 250 samples");
+    Serial.println("axis,mean,stddev");
+
+    for (int axis = 0; axis < 6; axis++) {
+        double stddev = sqrt(m2[axis] / (SAMPLE_COUNT - 1));
+
+        Serial.printf("%s,%.6f,%.6f\n",
+                      names[axis], mean[axis], stddev);
+    }
+
+    Serial.println("Type c to collect another measurement.");
 }

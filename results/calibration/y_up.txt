@@ -1,0 +1,12 @@
+Orientation: Y up
+Samples: 250
+Acceleration units: g
+Gyroscope units: degrees per second
+
+axis,mean,stddev
+ax_g,0.030240,0.001421
+ay_g,0.991470,0.001453
+az_g,0.114042,0.001909
+gx_dps,-1.608885,0.117300
+gy_dps,-0.748763,0.028595
+gz_dps,-0.191053,0.024690

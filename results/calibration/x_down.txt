@@ -1,0 +1,12 @@
+Orientation: X down
+Samples: 250
+Acceleration units: g
+Gyroscope units: degrees per second
+
+axis,mean,stddev
+ax_g,-0.974322,0.001373
+ay_g,0.011165,0.001459
+az_g,0.073018,0.001862
+gx_dps,-1.612672,0.026052
+gy_dps,-0.759908,0.056639
+gz_dps,-0.192977,0.028760
