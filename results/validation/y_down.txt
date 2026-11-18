@@ -1,0 +1,18 @@
+Orientation: Y down
+Samples: 250
+Accelerometer: corrected
+Gyroscope: uncorrected
+Acceleration units: g
+Gyroscope units: degrees per second
+
+axis,mean,stddev
+ax_g,0.009532,0.001501
+ay_g,-0.999676,0.001351
+az_g,-0.022333,0.002030
+gx_dps,-1.623389,0.080298
+gy_dps,-0.613344,0.029988
+gz_dps,-0.213191,0.027522
+
+Magnitude of mean acceleration: 0.999971 g
+
+Notes: Repeat capture after the initial Y-down capture showed elevated gyroscope variation.

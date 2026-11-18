@@ -1,0 +1,16 @@
+Orientation: X up
+Samples: 250
+Accelerometer: corrected
+Gyroscope: uncorrected
+Acceleration units: g
+Gyroscope units: degrees per second
+
+axis,mean,stddev
+ax_g,0.999331,0.001421
+ay_g,0.007850,0.001403
+az_g,-0.006546,0.002130
+gx_dps,-1.657924,0.023312
+gy_dps,-0.561008,0.081880
+gz_dps,-0.189496,0.026691
+
+Magnitude of mean acceleration: 0.999384 g
